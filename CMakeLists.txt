@@ -1,12 +1,12 @@
-# test_MatrixPlayer: the assert-based tests of Matrix Player (plain assert(), no framework), the
+# test-matrix-player: the assert-based tests of Matrix Player (plain assert(), no framework), the
 # synthetic-library generator and the optional vk_compute benchmark.
 #
-# The program lives in a SIBLING repository (src_MatrixPlayer, with its submodules checked out:
-# git submodule update --init --recursive); the documentation in another sibling (doc_MatrixPlayer).
-# The shared engines are siblings too (src_VkCanvasLbLaw, src_VulkanFontEngine, optional src_VkCompute).
+# The program lives in a SIBLING repository (src-matrix-player, with its submodules checked out:
+# git submodule update --init --recursive); the documentation in another sibling (doc-matrix-player).
+# The shared engines are siblings too (src-vulkan-canvas-engine, src-vulkan-font-engine, optional src-vulkan-compute-engine).
 # Nothing is nested; override any path with the cache variables:
 #
-#   cmake -S test_MatrixPlayer -B build -G Ninja && cmake --build build && ctest --test-dir build
+#   cmake -S test-matrix-player -B build -G Ninja && cmake --build build && ctest --test-dir build
 #   (-DMP_SRC_DIR=... -DMP_DOC_DIR=... -DVK_CANVAS_DIR=... -DFONT_ENGINE_DIR=... -DVKC_DIR=...)
 #
 # Needs a Linux desktop toolchain (Vulkan headers, Wayland, slangc) because the program is built too.
@@ -14,22 +14,22 @@
 cmake_minimum_required(VERSION 3.22)
 project(matrix_player_tests LANGUAGES C CXX)
 
-set(MP_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../src_MatrixPlayer" CACHE PATH
-    "Path of the Matrix Player repository (src_MatrixPlayer)")
-set(MP_DOC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../doc_MatrixPlayer" CACHE PATH
-    "Path of the Matrix Player documentation repository (doc_MatrixPlayer)")
-set(VKC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../src_VkCompute" CACHE PATH
-    "src_VkCompute checkout (optional: only for the matrix_vkc_bench benchmark)")
+set(MP_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../src-matrix-player" CACHE PATH
+    "Path of the Matrix Player repository (src-matrix-player)")
+set(MP_DOC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../doc-matrix-player" CACHE PATH
+    "Path of the Matrix Player documentation repository (doc-matrix-player)")
+set(VKC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../src-vulkan-compute-engine" CACHE PATH
+    "src-vulkan-compute-engine checkout (optional: only for the matrix_vkc_bench benchmark)")
 
 get_filename_component(MP_SRC_DIR "${MP_SRC_DIR}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
 get_filename_component(MP_DOC_DIR "${MP_DOC_DIR}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
 if(NOT EXISTS "${MP_SRC_DIR}/CMakeLists.txt" OR NOT EXISTS "${MP_SRC_DIR}/core/src/variants.cpp")
   message(FATAL_ERROR
-    "test_MatrixPlayer: the program (src_MatrixPlayer) was not found at '${MP_SRC_DIR}'.\n"
-    "Clone/place src_MatrixPlayer next to test_MatrixPlayer, or pass -DMP_SRC_DIR=/path/to/src_MatrixPlayer.")
+    "test-matrix-player: the program (src-matrix-player) was not found at '${MP_SRC_DIR}'.\n"
+    "Clone/place src-matrix-player next to test-matrix-player, or pass -DMP_SRC_DIR=/path/to/src-matrix-player.")
 endif()
 if(NOT EXISTS "${MP_DOC_DIR}/README.md")
-  message(STATUS "test_MatrixPlayer: doc_MatrixPlayer not found at '${MP_DOC_DIR}' (no test needs it).")
+  message(STATUS "test-matrix-player: doc-matrix-player not found at '${MP_DOC_DIR}' (no test needs it).")
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
@@ -132,7 +132,7 @@ mp_add_test(ui_text_test SOURCES tests/gui/ui_text_test.cc
             INCLUDES ${GUI} ${VK_CANVAS_DIR}/app_shell)
 
 # ---- matrix_vkc_bench (P4.5: vk_compute vs the CPU path; OPTIONAL, Linux-only; a benchmark, not a test) ----
-# vk_compute is a sibling checkout found through VKC_DIR (default ../src_VkCompute). When it is absent,
+# vk_compute is a sibling checkout found through VKC_DIR (default ../src-vulkan-compute-engine). When it is absent,
 # or the Vulkan headers/glslc are missing, this block is skipped. Nothing in the player links it.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS "${VKC_DIR}/cmake/vk_compute_optional.cmake")
   include("${VKC_DIR}/cmake/vk_compute_optional.cmake")
