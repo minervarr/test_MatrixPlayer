@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#version 450
+// Benchmark kernel: vertical pass. float4 (dstW x srcH) -> RGBA8 packed (dstW x dstH), clamped and rounded.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(std430, set = 0, binding = 0) readonly buffer Tmp { vec4 px[]; } tmp;
+layout(std430, set = 0, binding = 1) writeonly buffer Dst { uint px[]; } dst;
+layout(push_constant) uniform P { int srcW, srcH, dstW, dstH; } p;
+
+float mks(float x) {
+    x = abs(x);
+    if (x <= 0.5) return 17.0 / 16.0 - 7.0 / 4.0 * x * x;
+    if (x <= 1.5) return x * x - 11.0 / 4.0 * x + 7.0 / 4.0;
+    if (x <= 2.5) return -1.0 / 8.0 * x * x + 5.0 / 8.0 * x - 25.0 / 32.0;
+    return 0.0;
+}
+
+void main() {
+    int x = int(gl_GlobalInvocationID.x), y = int(gl_GlobalInvocationID.y);
+    if (x >= p.dstW || y >= p.dstH) return;
+    float scale = float(p.dstH) / float(p.srcH);
+    float support = 2.5 / min(scale, 1.0);
+    float c = (float(y) + 0.5) / scale - 0.5;
+    int first = int(floor(c - support));
+    int last = int(ceil(c + support));
+    float sum = 0.0;
+    for (int i = first; i <= last; i++) {
+        float d = float(i) - c;
+        sum += mks(scale < 1.0 ? d * scale : d);
+    }
+    vec4 acc = vec4(0.0);
+    for (int i = first; i <= last; i++) {
+        float d = float(i) - c;
+        float w = mks(scale < 1.0 ? d * scale : d) / sum;
+        int sy = clamp(i, 0, p.srcH - 1);
+        acc += w * tmp.px[sy * p.dstW + x];
+    }
+    uvec4 q = uvec4(clamp(round(acc), vec4(0.0), vec4(255.0)));
+    dst.px[y * p.dstW + x] = q.r | (q.g << 8) | (q.b << 16) | (q.a << 24);
+}
