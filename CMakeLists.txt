@@ -114,6 +114,11 @@ mp_add_test(scroll_test SOURCES tests/gui/scroll_test.cc ${GUI}/grid_layout.cc
             INCLUDES ${GUI} ${VK_CANVAS_DIR}/app_shell LIBS vce_color)
 mp_add_test(wrap_cache_test SOURCES tests/gui/wrap_cache_test.cc INCLUDES ${GUI})
 mp_add_test(speaker_volume_test SOURCES tests/gui/speaker_volume_test.cc INCLUDES ${GUI})
+if(TARGET sonyCore)
+  mp_add_test(headphone_state_test
+              SOURCES tests/gui/headphone_state_test.cc ${GUI}/os/headphone_state.cc
+              INCLUDES ${GUI} LIBS sonyCore)
+endif()
 mp_add_test(album_stage_test SOURCES tests/gui/album_stage_test.cc INCLUDES ${GUI}
             OPTIONS -Wall -Wextra)
 mp_add_test(grid_layout_test SOURCES tests/gui/grid_layout_test.cc ${GUI}/grid_layout.cc
