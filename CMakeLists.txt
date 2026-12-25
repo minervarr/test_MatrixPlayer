@@ -115,6 +115,7 @@ mp_add_test(scroll_test SOURCES tests/gui/scroll_test.cc ${GUI}/grid_layout.cc
 mp_add_test(wrap_cache_test SOURCES tests/gui/wrap_cache_test.cc INCLUDES ${GUI})
 mp_add_test(speaker_volume_test SOURCES tests/gui/speaker_volume_test.cc INCLUDES ${GUI})
 mp_add_test(a2dp_vendor_test SOURCES tests/gui/a2dp_vendor_test.cc INCLUDES ${GUI})
+mp_add_test(pipewire_codec_test SOURCES tests/gui/pipewire_codec_test.cc INCLUDES ${GUI})
 if(TARGET sonyCore)
   mp_add_test(headphone_state_test
               SOURCES tests/gui/headphone_state_test.cc ${GUI}/os/headphone_state.cc
