@@ -3,7 +3,7 @@
 #
 # The program lives in a SIBLING repository (src_MatrixPlayer, with its submodules checked out:
 # git submodule update --init --recursive); the documentation in another sibling (doc_MatrixPlayer).
-# The shared engines are siblings too (src_VkCanvasLbLaw, src_VulkanFontEngine, optional src_VkCompute).
+# The shared engines are bundled submodules of src_MatrixPlayer; only the optional src_VkCompute is a sibling.
 # Nothing is nested; override any path with the cache variables:
 #
 #   cmake -S test_MatrixPlayer -B build -G Ninja && cmake --build build && ctest --test-dir build
@@ -19,7 +19,8 @@
 #   src_MatrixPlayer        the essential code (libraries matrix_core, matrix_gui), with its submodules checked out
 #   src_linux_MatrixPlayer  the Linux application (optional): when present on Linux the real program is built
 #                           too, and the tests of the Linux glue and ui_capture become available
-#   src_VkCanvasLbLaw, src_VulkanFontEngine (engines), src_VkCompute (optional benchmark)
+#   (the canvas and font engines are submodules inside src_MatrixPlayer: third_party/src_VkCanvasLbLaw)
+#   src_VkCompute (optional benchmark)
 #
 #   cmake -S test_MatrixPlayer -B build -G Ninja && cmake --build build && ctest --test-dir build
 #   (-DMP_SRC_DIR=... -DMP_LINUX_DIR=... -DMP_DOC_DIR=... -DVK_CANVAS_DIR=... -DFONT_ENGINE_DIR=... -DVKC_DIR=...)
@@ -225,7 +226,7 @@ if(MP_HAVE_LINUX AND CMAKE_BUILD_TYPE STREQUAL "Debug")
   target_compile_definitions(matrix_ui_capture PRIVATE MATRIX_UI_CAPTURE ${MATRIX_LINUX_DEFS})
   target_include_directories(matrix_ui_capture PRIVATE ${GUI} ${SRC}/third_party ${CMAKE_BINARY_DIR}/generated
       ${LINUX}/glue ${LINUX}/glue/wayland ${VK_CANVAS_DIR}/gpu ${VK_CANVAS_DIR}/app_shell
-      ${SRC}/framework/AudioEngine ${VK_CANVAS_DIR}/first_party/img_decode_kit)
+      ${SRC}/framework/src_AudioEngine ${VK_CANVAS_DIR}/first_party/img_decode_kit)
   target_compile_options(matrix_ui_capture PRIVATE -Wall)
   add_dependencies(matrix_ui_capture compile_shared_shaders compile_shared_compute_shaders
       compile_vk_canvas_shaders generate_ui_min_text_size)
