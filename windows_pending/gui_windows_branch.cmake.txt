@@ -1,0 +1,63 @@
+if(WIN32)
+    add_executable(matrix_player WIN32
+        ${MATRIX_PLAYER_PORTABLE_SOURCES}
+        src/wasapi_output.cc
+        src/app.rc
+        ${VK_CANVAS_DIR}/platform/windows/win32_platform.cc)
+
+    target_include_directories(matrix_player PRIVATE
+        src
+        ${MATRIX_SRC_ROOT}/third_party
+        ${SOXR_SOURCE_DIR}/src
+        ${CMAKE_BINARY_DIR}/generated
+        ${VK_CANVAS_DIR}/platform/windows)
+
+    # No hardcoded /O2 here: CMAKE_CXX_FLAGS_RELEASE/_DEBUG (set by
+    # CMAKE_BUILD_TYPE) already apply the right optimization level per config —
+    # forcing /O2 unconditionally would win over Debug's /Od on the command line
+    # (MSVC takes the last /O flag) and silently turn a debug build into an
+    # optimized build anyway.
+    if(MSVC)
+        target_compile_options(matrix_player PRIVATE /W3)
+    else()
+        target_compile_options(matrix_player PRIVATE -Wall)
+    endif()
+
+    target_compile_definitions(matrix_player PRIVATE
+        NOMINMAX
+        UNICODE
+        _UNICODE)
+
+    add_dependencies(matrix_player compile_shared_shaders compile_shared_compute_shaders compile_vk_canvas_shaders generate_ui_min_text_size)
+
+    target_link_libraries(matrix_player PRIVATE
+        app_shell
+        app_shell_win32
+        matrix_core
+        ae_usb
+        winusb
+        setupapi
+        sqlite3
+        soxr
+        turbojpeg-static
+        vk_canvas_engine
+        vk_canvas_text
+        vk_canvas_ui
+        ole32
+        mmdevapi
+        avrt
+        dbghelp
+        winmm)
+
+    # GNU ld (MSYS2/MinGW's linker) doesn't honor #pragma comment(lib,...)
+    # .drectve directives the way MSVC's link.exe/lld-link does — winmm above
+    # is the one library in this tree that had no explicit link fallback
+    # before this (windows_host.cc's #pragma comment(lib,"winmm.lib") is a
+    # silent no-op here). ole32/mmdevapi/avrt/dbghelp are also pragma'd but
+    # were already listed explicitly, so they were never actually at risk.
+    #
+    # Static-link flags (-static/-stdlib=libc++) are set globally in the root
+    # CMakeLists.txt, not per-target here — every Windows executable this
+    # project builds (matrix_player, the Debug test binaries, matrix_ab_test)
+    # needs to be self-contained, not just the shipped one; a test binary
+    # that only runs with MSYS2's ucrt64/bin on PATH defeats the point.

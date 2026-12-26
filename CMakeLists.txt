@@ -11,25 +11,44 @@
 #
 # Needs a Linux desktop toolchain (Vulkan headers, Wayland, slangc) because the program is built too.
 # The Android app is NOT built or tested from here. Windows is out of scope.
+# test_MatrixPlayer: tests, developer tools and benchmarks of Matrix Player, and the top-level build that
+# compiles src_MatrixPlayer. Plain assert() tests (no framework), the synthetic-library generator, the
+# decoder probe, the headless UI capture, theme_pack, icon_preview and the optional vk_compute benchmark.
+#
+# Siblings (nothing is nested; override any path with the cache variables):
+#   src_MatrixPlayer        the essential code (libraries matrix_core, matrix_gui), with its submodules checked out
+#   src_linux_MatrixPlayer  the Linux application (optional): when present on Linux the real program is built
+#                           too, and the tests of the Linux glue and ui_capture become available
+#   src_VkCanvasLbLaw, src_VulkanFontEngine (engines), src_VkCompute (optional benchmark)
+#
+#   cmake -S test_MatrixPlayer -B build -G Ninja && cmake --build build && ctest --test-dir build
+#   (-DMP_SRC_DIR=... -DMP_LINUX_DIR=... -DMP_DOC_DIR=... -DVK_CANVAS_DIR=... -DFONT_ENGINE_DIR=... -DVKC_DIR=...)
+#
+# Needs a Linux desktop toolchain (Vulkan headers, Wayland, slangc). The Android app is NOT built here and
+# Windows is out of scope (its leftovers wait in windows_pending/).
 cmake_minimum_required(VERSION 3.22)
 project(matrix_player_tests LANGUAGES C CXX)
 
 set(MP_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../src_MatrixPlayer" CACHE PATH
-    "Path of the Matrix Player repository (src_MatrixPlayer)")
+    "Path of the essential repository (src_MatrixPlayer)")
+set(MP_LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../src_linux_MatrixPlayer" CACHE PATH
+    "Path of the Linux application repository (src_linux_MatrixPlayer), optional")
 set(MP_DOC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../doc_MatrixPlayer" CACHE PATH
-    "Path of the Matrix Player documentation repository (doc_MatrixPlayer)")
+    "Path of the documentation repository (doc_MatrixPlayer)")
 set(VKC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../src_VkCompute" CACHE PATH
     "src_VkCompute checkout (optional: only for the matrix_vkc_bench benchmark)")
 
 get_filename_component(MP_SRC_DIR "${MP_SRC_DIR}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
+get_filename_component(MP_LINUX_DIR "${MP_LINUX_DIR}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
 get_filename_component(MP_DOC_DIR "${MP_DOC_DIR}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
-if(NOT EXISTS "${MP_SRC_DIR}/CMakeLists.txt" OR NOT EXISTS "${MP_SRC_DIR}/core/src/variants.cpp")
+if(NOT EXISTS "${MP_SRC_DIR}/CMakeLists.txt" OR NOT EXISTS "${MP_SRC_DIR}/src/variants.cpp")
   message(FATAL_ERROR
-    "test_MatrixPlayer: the program (src_MatrixPlayer) was not found at '${MP_SRC_DIR}'.\n"
+    "test_MatrixPlayer: the essential code (src_MatrixPlayer) was not found at '${MP_SRC_DIR}'.\n"
     "Clone/place src_MatrixPlayer next to test_MatrixPlayer, or pass -DMP_SRC_DIR=/path/to/src_MatrixPlayer.")
 endif()
-if(NOT EXISTS "${MP_DOC_DIR}/README.md")
-  message(STATUS "test_MatrixPlayer: doc_MatrixPlayer not found at '${MP_DOC_DIR}' (no test needs it).")
+set(MP_HAVE_LINUX OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS "${MP_LINUX_DIR}/CMakeLists.txt")
+  set(MP_HAVE_LINUX ON)
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
@@ -39,12 +58,19 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
 endif()
 
-# The program (matrix_core, matrix_player, the engines it pulls in...) as a subproject. It also hands
-# its global compiler flags (-fno-math-errno, -ffp-contract=off) back to this scope.
-add_subdirectory("${MP_SRC_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/program")
+# The program as a subproject: the Linux application (which pulls in src_MatrixPlayer) when available,
+# else the essential libraries alone. Either hands its global compiler flags (-fno-math-errno,
+# -ffp-contract=off) back to this scope.
+if(MP_HAVE_LINUX)
+  set(MATRIX_SRC_DIR "${MP_SRC_DIR}" CACHE PATH "src_MatrixPlayer checkout" FORCE)
+  add_subdirectory("${MP_LINUX_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/program")
+  set(LINUX "${MP_LINUX_DIR}")
+else()
+  add_subdirectory("${MP_SRC_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/program")
+endif()
 
-# Developer tools (moved out of src_MatrixPlayer): opens a file with the player's own Decoder (used by the
-# Music Audio Creator release checks) and the standalone Windows-only audio A/B comparison tool.
+# Developer tools: opens a file with the player's own Decoder (used by the Music Audio Creator release
+# checks) and the standalone Windows-only audio A/B comparison tool (its Windows leftovers wait in windows_pending).
 add_executable(matrix_decoder_probe tools/decoder_probe.cpp)
 target_link_libraries(matrix_decoder_probe PRIVATE matrix_core)
 option(MATRIX_BUILD_AB_TEST "Build the standalone audio A/B comparison tool (tools/ab_test.cpp, Windows only)" OFF)
@@ -60,17 +86,15 @@ if(MATRIX_BUILD_AB_TEST AND WIN32)
     target_link_libraries(matrix_ab_test PRIVATE ae_usb winusb setupapi avrt)
 elseif(MATRIX_BUILD_AB_TEST)
     message(WARNING "MATRIX_BUILD_AB_TEST uses <windows.h> directly and is "
-                     "Windows-only — ignored on this platform.")
+                     "Windows-only: ignored on this platform.")
 endif()
 set(SRC "${MP_SRC_DIR}")
 
 enable_testing()
 
 # ---------------------------------------------------------------------------
-# Same target names and test names as the monolith (they were in core/CMakeLists.txt and
-# gui/CMakeLists.txt, and were never registered with ctest: they were run by hand).
-# Each test links the REAL sources it exercises and NOTHING else, which is the property worth
-# protecting more than the assertions themselves.
+# Same target names and test names as the monolith. Each test links the REAL sources it exercises and
+# NOTHING else, which is the property worth protecting more than the assertions themselves.
 # ---------------------------------------------------------------------------
 function(mp_add_test name)
   cmake_parse_arguments(T "" "" "SOURCES;INCLUDES;LIBS;OPTIONS" ${ARGN})
@@ -89,8 +113,8 @@ function(mp_add_test name)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-# ---- core: pure logic (src/core) -------------------------------------------
-set(CORE ${SRC}/core)
+# ---- core: pure logic (src_MatrixPlayer/src, include) ------------------------
+set(CORE ${SRC})
 mp_add_test(variants_test SOURCES tests/core/variants_test.cc ${CORE}/src/variants.cpp
             INCLUDES ${CORE}/include)
 mp_add_test(stats_test
@@ -122,7 +146,7 @@ else()
   target_compile_options(matrix_fixture_gen PRIVATE -Wall)
 endif()
 
-# ---- gui: pure logic (src/gui/src) -----------------------------------------
+# ---- gui: pure logic (src_MatrixPlayer/gui/src) -----------------------------
 set(GUI ${SRC}/gui/src)
 mp_add_test(rail_layout_test
             SOURCES tests/gui/rail_layout_test.cc ${GUI}/rail_layout.cc
@@ -133,9 +157,7 @@ mp_add_test(ui_icons_test SOURCES tests/gui/ui_icons_test.cc ${GUI}/ui_icons.cc
 mp_add_test(scroll_test SOURCES tests/gui/scroll_test.cc ${GUI}/grid_layout.cc
             INCLUDES ${GUI} ${VK_CANVAS_DIR}/app_shell LIBS vce_color)
 mp_add_test(wrap_cache_test SOURCES tests/gui/wrap_cache_test.cc INCLUDES ${GUI})
-mp_add_test(speaker_volume_test SOURCES tests/gui/speaker_volume_test.cc INCLUDES ${GUI})
 mp_add_test(a2dp_vendor_test SOURCES tests/gui/a2dp_vendor_test.cc INCLUDES ${GUI})
-mp_add_test(pipewire_codec_test SOURCES tests/gui/pipewire_codec_test.cc INCLUDES ${GUI})
 if(TARGET sonyCore)
   mp_add_test(headphone_state_test
               SOURCES tests/gui/headphone_state_test.cc ${GUI}/os/headphone_state.cc
@@ -151,12 +173,65 @@ mp_add_test(pixel_marks_test SOURCES tests/gui/panels/pixel_marks_test.cc ${GUI}
             INCLUDES ${GUI} ${VK_CANVAS_DIR}/app_shell LIBS vce_color)
 mp_add_test(theme_test SOURCES tests/gui/theme_test.cc ${GUI}/theme_catalog.cc
             INCLUDES ${GUI} ${VK_CANVAS_DIR}/app_shell LIBS vce_color)
-if(NOT WIN32)  # the module is Linux-only (BlueZ drop-in); the test never touches the machine
-  mp_add_test(bt_claim_test SOURCES tests/gui/bt_claim_test.cc ${GUI}/os/bt_claim.cc
-              INCLUDES ${GUI})
-endif()
 mp_add_test(ui_text_test SOURCES tests/gui/ui_text_test.cc
             INCLUDES ${GUI} ${VK_CANVAS_DIR}/app_shell)
+
+# ---- Linux glue (src_linux_MatrixPlayer/glue/os): the headers and sources live in the platform repository ----
+if(MP_HAVE_LINUX)
+  set(GLUE ${LINUX}/glue)
+  mp_add_test(speaker_volume_test SOURCES tests/gui/speaker_volume_test.cc INCLUDES ${GUI} ${GLUE})
+  mp_add_test(pipewire_codec_test SOURCES tests/gui/pipewire_codec_test.cc INCLUDES ${GUI} ${GLUE})
+  mp_add_test(bt_claim_test SOURCES tests/gui/bt_claim_test.cc ${GLUE}/os/bt_claim.cc
+              INCLUDES ${GUI} ${GLUE})
+endif()
+
+# ---- Developer tools that compile the application's own sources (Linux, Debug) -----------------------
+if(MP_HAVE_LINUX AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+  # theme_pack: import and export a folder of theme files.
+  add_executable(theme_pack tools/theme_pack/main.cc ${GUI}/theme_catalog.cc)
+  target_include_directories(theme_pack PRIVATE ${GUI} ${VK_CANVAS_DIR}/app_shell)
+  target_compile_options(theme_pack PRIVATE -Wall)
+  target_link_libraries(theme_pack PRIVATE vce_color)
+
+  # icon_preview: standalone window showing ONLY the icons, at a ladder of sizes plus the sizes the app
+  # really draws them at. It drives WaylandDisplay/WaylandWindow directly rather than going through Host.
+  add_executable(icon_preview tools/icon_preview/main.cc ${GUI}/ui_icons.cc ${GUI}/ui_icons_draw.cc)
+  target_include_directories(icon_preview PRIVATE ${GUI} ${VK_CANVAS_DIR}/app_shell
+      ${CMAKE_BINARY_DIR}/generated ${LINUX}/glue/wayland)
+  target_compile_options(icon_preview PRIVATE -Wall)
+  add_dependencies(icon_preview compile_shared_shaders compile_shared_compute_shaders
+      compile_vk_canvas_shaders generate_ui_min_text_size)
+  target_link_libraries(icon_preview PRIVATE app_shell vk_canvas_engine vk_canvas_text vk_canvas_ui
+      vk_canvas_wayland vce_color)
+
+  # matrix_ui_capture: headless PNG screenshots of the REAL UI (no window, no compositor, no DAC):
+  # VK_EXT_headless_surface plus a Host that answers "there is no window". It compiles the app's own
+  # sources a second time with MATRIX_UI_CAPTURE defined (which exposes PlayerWindow::captureGoTo/
+  # captureFrame): the object list of matrix_gui, minus gui_main.cc (the tool has its own main).
+  get_target_property(_gdir matrix_gui SOURCE_DIR)
+  get_target_property(_gsrc matrix_gui SOURCES)
+  set(_capture_sources tools/ui_capture/main.cc)
+  foreach(_s ${_gsrc})
+    if(NOT _s MATCHES "gui_main\\.cc$")
+      if(IS_ABSOLUTE "${_s}")
+        list(APPEND _capture_sources "${_s}")
+      else()
+        list(APPEND _capture_sources "${_gdir}/${_s}")
+      endif()
+    endif()
+  endforeach()
+  find_package(Threads REQUIRED)
+  add_executable(matrix_ui_capture ${_capture_sources} ${MATRIX_LINUX_SOURCES})
+  target_compile_definitions(matrix_ui_capture PRIVATE MATRIX_UI_CAPTURE ${MATRIX_LINUX_DEFS})
+  target_include_directories(matrix_ui_capture PRIVATE ${GUI} ${SRC}/third_party ${CMAKE_BINARY_DIR}/generated
+      ${LINUX}/glue ${LINUX}/glue/wayland ${VK_CANVAS_DIR}/gpu ${VK_CANVAS_DIR}/app_shell
+      ${SRC}/framework/AudioEngine ${VK_CANVAS_DIR}/first_party/img_decode_kit)
+  target_compile_options(matrix_ui_capture PRIVATE -Wall)
+  add_dependencies(matrix_ui_capture compile_shared_shaders compile_shared_compute_shaders
+      compile_vk_canvas_shaders generate_ui_min_text_size)
+  target_link_libraries(matrix_ui_capture PRIVATE app_shell matrix_core ae_usb ${MATRIX_LINUX_LIBS}
+      sqlite3 soxr turbojpeg-static vk_canvas_engine vk_canvas_text vk_canvas_ui Threads::Threads)
+endif()
 
 # ---- matrix_vkc_bench (P4.5: vk_compute vs the CPU path; OPTIONAL, Linux-only; a benchmark, not a test) ----
 # vk_compute is a sibling checkout found through VKC_DIR (default ../src_VkCompute). When it is absent,

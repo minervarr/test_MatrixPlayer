@@ -21,11 +21,12 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${1:?usage: ui_capture_set.sh OUTPUT_DIR [ALBUM_COUNT]}"
 ALBUMS="${2:-240}"
-BIN="$REPO/build/linux_debug/gui/matrix_ui_capture"
+BUILD="${MATRIX_TEST_BUILD:-$REPO/build}"   # a build tree of this repository (cmake -S test_MatrixPlayer -B build)
+BIN="$BUILD/matrix_ui_capture"
 
 [ -x "$BIN" ] || {
     echo "no matrix_ui_capture at $BIN" >&2
-    echo "build it:  cmake --build build/linux_debug --target matrix_ui_capture" >&2
+    echo "build it:  cmake -S test_MatrixPlayer -B build -G Ninja && cmake --build build --target matrix_ui_capture" >&2
     exit 1
 }
 
