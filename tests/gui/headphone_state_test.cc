@@ -1,5 +1,5 @@
 // headphone_state_test — the pure decoder of os/headphone_state.hh, fed with the
-// frames the WH-1000XM4 really sent (captured sessions in doc-sony-headphones,
+// frames the WH-1000XM4 really sent (captured sessions in doc_SonyHeadphones,
 // book/17_xm4Capabilities.tex). No Bluetooth, no hardware.
 #undef NDEBUG
 #include <cassert>
