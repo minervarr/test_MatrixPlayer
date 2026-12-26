@@ -42,6 +42,26 @@ endif()
 # The program (matrix_core, matrix_player, the engines it pulls in...) as a subproject. It also hands
 # its global compiler flags (-fno-math-errno, -ffp-contract=off) back to this scope.
 add_subdirectory("${MP_SRC_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/program")
+
+# Developer tools (moved out of src-matrix-player): opens a file with the player's own Decoder (used by the
+# Music Audio Creator release checks) and the standalone Windows-only audio A/B comparison tool.
+add_executable(matrix_decoder_probe tools/decoder_probe.cpp)
+target_link_libraries(matrix_decoder_probe PRIVATE matrix_core)
+option(MATRIX_BUILD_AB_TEST "Build the standalone audio A/B comparison tool (tools/ab_test.cpp, Windows only)" OFF)
+if(MATRIX_BUILD_AB_TEST AND WIN32)
+    add_executable(matrix_ab_test tools/ab_test.cpp)
+    set_target_properties(matrix_ab_test PROPERTIES WIN32_EXECUTABLE FALSE)
+    if(MSVC)
+        target_compile_options(matrix_ab_test PRIVATE /W3)
+    else()
+        target_compile_options(matrix_ab_test PRIVATE -Wall)
+    endif()
+    target_compile_definitions(matrix_ab_test PRIVATE NOMINMAX)
+    target_link_libraries(matrix_ab_test PRIVATE ae_usb winusb setupapi avrt)
+elseif(MATRIX_BUILD_AB_TEST)
+    message(WARNING "MATRIX_BUILD_AB_TEST uses <windows.h> directly and is "
+                     "Windows-only — ignored on this platform.")
+endif()
 set(SRC "${MP_SRC_DIR}")
 
 enable_testing()
